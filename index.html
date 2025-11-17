@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Demo Banco - App</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --accent:#2b7cff; --danger:#e74c3c;
+    --muted:#6b7280;
+  }
+  body{
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    margin:0; background:var(--bg); color:#0b1220; display:flex; align-items:center; justify-content:center;
+    min-height:100vh; padding:24px;
+  }
+  .app{
+    width:100%; max-width:980px;
+    display:grid; grid-template-columns: 340px 1fr; gap:20px;
+  }
+  .card{
+    background:var(--card); padding:18px; border-radius:12px; box-shadow:0 6px 18px rgba(6,15,30,0.06);
+  }
+  header.card{ grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px;}
+  h1{ margin:0; font-size:18px;}
+  .small{ font-size:13px; color:var(--muted);}
+  /* left column (auth/profile) */
+  .sidebar{ display:flex; flex-direction:column; gap:12px; }
+  .form-group{ display:flex; flex-direction:column; gap:6px; margin-bottom:6px;}
+  label{ font-size:13px;}
+  input, select{ padding:10px 12px; border-radius:8px; border:1px solid #e6e9ef; font-size:14px; }
+  button{
+    padding:10px 12px; background:var(--accent); color:white; border:0; border-radius:8px; cursor:pointer; font-weight:600;
+  }
+  button.ghost{ background:transparent; color:var(--accent); border:1px solid rgba(43,124,255,0.12); }
+  .muted{ color:var(--muted); font-size:13px;}
+  /* right column (dashboard) */
+  .balance{ font-size:28px; font-weight:700;}
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+  .tx-list{ margin-top:12px; display:flex; flex-direction:column; gap:8px;}
+  .tx{ padding:10px; border-radius:8px; border:1px solid #eef2f6; display:flex; justify-content:space-between; align-items:center;}
+  .positive{ color:green; font-weight:700; }
+  .negative{ color:var(--danger); font-weight:700; }
+  .hidden{ display:none; }
+  footer{ font-size:12px; color:var(--muted); text-align:center; margin-top:12px; grid-column:1/-1;}
+  .error{ color:var(--danger); font-size:13px;}
+  .success{ color:green; font-size:13px;}
+  @media(max-width:880px){
+    .app{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-labelledby="appTitle">
+    <header class="card" aria-hidden="false">
+      <div>
+        <h1 id="appTitle">Cajamar</h1>
+        <div class="small">Bienvenido a tu banco</div>
+      </div>
+      <div class="small">Usuario: <span id="currentUserLabel">—</span></div>
+    </header>
+
+    <!-- SIDEBAR: Auth / Profile -->
+    <aside class="card sidebar" id="authPanel">
+      <!-- Register -->
+      <div id="registerBox">
+        <h3>Registro</h3>
+        <div class="form-group">
+          <label for="regName">Nombre</label>
+          <input id="regName" type="text" placeholder="Tu nombre" />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Correo</label>
+          <input id="regEmail" type="email" placeholder="ejemplo@correo.com" />
+        </div>
+        <div class="form-group">
+          <label for="regPass">Contraseña</label>
+          <input id="regPass" type="password" placeholder="mínimo 6 caracteres" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="btnRegister">Crear cuenta</button>
+          <button id="btnToLogin" class="ghost">Tengo cuenta</button>
+        </div>
+        <div id="regMsg" aria-live="polite"></div>
+      </div>
+
+      <!-- Login -->
+      <div id="loginBox" class="hidden">
+        <h3>Acceder</h3>
+        <div class="form-group">
+          <label for="loginEmail">Correo</label>
+          <input id="loginEmail" type="email" />
+        </div>
+        <div class="form-group">
+          <label for="loginPass">Contraseña</label>
+          <input id="loginPass" type="password" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="btnLogin">Entrar</button>
+          <button id="btnToReg" class="ghost">Crear cuenta</button>
+        </div>
+        <div id="loginMsg" aria-live="polite"></div>
+      </div>
+
+      <!-- Profile / Session -->
+      <div id="profileBox" class="hidden">
+        <h3>Perfil</h3>
+        <div class="muted">Nombre</div>
+        <div id="profileName" style="font-weight:600"></div>
+        <div class="muted" style="margin-top:8px">Correo</div>
+        <div id="profileEmail"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button id="btnLogout" class="ghost">Cerrar sesión</button>
+          <button id="btnDelete" class="ghost" title="Eliminar usuario (demo)">Eliminar</button>
+        </div>
+        <div id="profileMsg" aria-live="polite"></div>
+      </div>
+    </aside>
+
+    <!-- DASHBOARD -->
+    <main class="card" id="dashboard" aria-live="polite">
+      <div id="welcome">
+        <div class="small">Bienvenido(a)</div>
+        <div class="balance" id="balanceDisplay">€0.00</div>
+        <div class="small muted">Saldo disponible</div>
+        <div class="controls" id="mainControls">
+          <button id="btnDeposit">Depositar</button>
+          <button id="btnWithdraw">Retirar</button>
+          <button id="btnTransfer">Transferir</button>
+        </div>
+      </div>
+
+      <!-- Actions panels -->
+      <section id="actionPanels" style="margin-top:12px;">
+        <!-- Deposit -->
+        <div id="panelDeposit" class="hidden">
+          <h4>Depositar</h4>
+          <div class="form-group">
+            <label for="depAmount">Cantidad (EUR)</label>
+            <input id="depAmount" type="number" min="0.01" step="0.01" placeholder="50.00" />
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="doDeposit">Confirmar depósito</button>
+            <button id="closeDep" class="ghost">Cerrar</button>
+          </div>
+          <div id="depMsg"></div>
+        </div>
+
+        <!-- Withdraw -->
+        <div id="panelWithdraw" class="hidden">
+  <h4>Retirar</h4>
+
+  <div class="form-group">
+    <label for="wdTitle">Título / Concepto</label>
+    <input id="wdTitle" type="text" placeholder="Ej: Compra supermercado" />
+  </div>
+
+  <div class="form-group">
+    <label for="wdAmount">Cantidad (EUR)</label>
+    <input id="wdAmount" type="number" min="0.01" step="0.01" placeholder="20.00" />
+  </div>
+
+          <div style="display:flex;gap:8px;">
+            <button id="doWithdraw">Confirmar retirada</button>
+            <button id="closeWd" class="ghost">Cerrar</button>
+          </div>
+          <div id="wdMsg"></div>
+        </div>
+
+        <!-- Transfer -->
+        <div id="panelTransfer" class="hidden">
+          <h4>Transferir</h4>
+          <div class="form-group">
+            <label for="trEmail">Enviar a (correo)</label>
+            <input id="trEmail" type="email" placeholder="destinatario@correo.com" />
+          </div>
+          <div class="form-group">
+            <label for="trAmount">Cantidad (EUR)</label>
+            <input id="trAmount" type="number" min="0.01" step="0.01" placeholder="10.00" />
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="doTransfer">Enviar</button>
+            <button id="closeTr" class="ghost">Cerrar</button>
+          </div>
+          <div id="trMsg"></div>
+        </div>
+      </section>
+
+      <!-- Transaction history -->
+      <section>
+        <h4 style="margin-top:14px;">Movimientos</h4>
+        <div id="txList" class="tx-list">
+          <!-- transactions will go here -->
+        </div>
+      </section>
+
+    </main>
+
+    <footer>Esta app es un <strong>demo local</strong>. No uses para datos reales.</footer>
+  </div>
+
+<script>
+/*
+  Banco Demo (frontend)
+  - Guarda datos en localStorage en clave "bank_demo_users" y "bank_demo_session"
+  - Estructura usuario: { id, name, email, passHash, balance (number), transactions: [ ... ] }
+  - Transacciones: { id, type: 'deposit'|'withdraw'|'transfer', amount, date, meta }
+  - NOTA: esto es un demo educativo. No usar en producción.
+*/
+
+// ------------------ utilidades ------------------
+const $ = id => document.getElementById(id);
+const formatMoney = n => {
+  const v = Number(n) || 0;
+  return v.toLocaleString('es-ES',{style:'currency', currency:'EUR'});
+}
+const randId = (prefix='id') => prefix + '_' + Math.random().toString(36).slice(2,10);
+
+// Simple "hash" (no seguro) — solo para demo
+function simpleHash(s){
+  let h=2166136261;
+  for (let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h += (h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24); }
+  return (h >>> 0).toString(16);
+}
+
+// storage
+function loadUsers(){
+  try { return JSON.parse(localStorage.getItem('bank_demo_users')||'[]'); } catch(e){ return []; }
+}
+function saveUsers(users){ localStorage.setItem('bank_demo_users', JSON.stringify(users)); }
+function saveSession(email){ localStorage.setItem('bank_demo_session', email); }
+function clearSession(){ localStorage.removeItem('bank_demo_session'); }
+function getSession(){ return localStorage.getItem('bank_demo_session'); }
+
+// find user
+function findUserByEmail(email){
+  email = (email||'').toLowerCase();
+  return loadUsers().find(u=>u.email === email);
+}
+function updateUser(user){
+  const users = loadUsers();
+  const idx = users.findIndex(u=>u.email===user.email);
+  if(idx>=0) users[idx]=user;
+  else users.push(user);
+  saveUsers(users);
+}
+
+// ------------------ UI state ------------------
+function show(elem){ elem.classList.remove('hidden'); }
+function hide(elem){ elem.classList.add('hidden'); }
+function setText(id, text){ $(id).textContent = text; }
+
+// ------------------ auth flows ------------------
+const regBox = $('registerBox'), loginBox = $('loginBox'), profileBox = $('profileBox');
+const profileName = $('profileName'), profileEmail = $('profileEmail'), currentUserLabel = $('currentUserLabel');
+
+function showLogin(){ hide(regBox); show(loginBox); hide(profileBox); }
+function showReg(){ show(regBox); hide(loginBox); hide(profileBox); }
+function showProfile(){ hide(regBox); hide(loginBox); show(profileBox); }
+
+function refreshAuthUI(){
+  const sessionEmail = getSession();
+  if(!sessionEmail){
+    setText('currentUserLabel', '—');
+    showLogin();
+    hide($('dashboard'));
+    hide(profileBox);
+    return;
+  }
+  const user = findUserByEmail(sessionEmail);
+  if(!user){ clearSession(); refreshAuthUI(); return; }
+  // show dashboard and profile
+  setText('currentUserLabel', user.name || user.email);
+  setText('profileName', user.name);
+  setText('profileEmail', user.email);
+  show($('dashboard'));
+  showProfile();
+  renderBalance(user);
+  renderTransactions(user);
+}
+
+// register
+$('btnRegister').addEventListener('click', ()=>{
+  const name = $('regName').value.trim();
+  const email = ($('regEmail').value||'').trim().toLowerCase();
+  const pass = $('regPass').value;
+  const msg = $('regMsg'); msg.textContent='';
+  if(!name || !email || !pass){ msg.textContent='Rellena todos los campos.'; msg.className='error'; return; }
+  if(pass.length < 6){ msg.textContent='La contraseña debe tener al menos 6 caracteres.'; msg.className='error'; return; }
+  if(findUserByEmail(email)){ msg.textContent='Ya existe una cuenta con ese correo.'; msg.className='error'; return; }
+  const newUser = {
+    id: randId('u'),
+    name, email, passHash: simpleHash(pass),
+    balance: 0.0,
+    transactions: []
+  };
+  const users = loadUsers();
+  users.push(newUser); saveUsers(users);
+  saveSession(email);
+  msg.textContent = 'Cuenta creada correctamente. Sesión iniciada.';
+  msg.className='success';
+  setTimeout(()=>{ $('regMsg').textContent=''; refreshAuthUI(); }, 700);
+});
+
+// switch forms
+$('btnToLogin').addEventListener('click', ()=>{ showLogin(); });
+$('btnToReg').addEventListener('click', ()=>{ showReg(); });
+
+// login
+$('btnLogin').addEventListener('click', ()=>{
+  const email = ($('loginEmail').value||'').trim().toLowerCase();
+  const pass = $('loginPass').value;
+  const msg = $('loginMsg'); msg.textContent='';
+  const user = findUserByEmail(email);
+  if(!user){ msg.textContent='Correo o contraseña incorrectos.'; msg.className='error'; return; }
+  if(user.passHash !== simpleHash(pass)){ msg.textContent='Correo o contraseña incorrectos.'; msg.className='error'; return; }
+  saveSession(email);
+  msg.textContent = 'Bienvenido.';
+  msg.className='success';
+  setTimeout(()=>{ $('loginMsg').textContent=''; refreshAuthUI(); }, 600);
+});
+
+// logout
+$('btnLogout').addEventListener('click', ()=>{
+  clearSession();
+  refreshAuthUI();
+});
+
+// delete user (demo)
+$('btnDelete').addEventListener('click', ()=>{
+  const email = getSession();
+  if(!email) return;
+  if(!confirm('¿Eliminar esta cuenta? Esto borrará los datos en este navegador.')) return;
+  const users = loadUsers().filter(u=>u.email!==email);
+  saveUsers(users);
+  clearSession();
+  refreshAuthUI();
+  $('profileMsg').textContent = 'Cuenta eliminada.';
+  setTimeout(()=>$('profileMsg').textContent='', 1200);
+});
+
+// ------------------ dashboard actions ------------------
+$('btnDeposit').addEventListener('click', ()=>{ show($('panelDeposit')); hide($('panelWithdraw')); hide($('panelTransfer')); });
+$('btnWithdraw').addEventListener('click', ()=>{ show($('panelWithdraw')); hide($('panelDeposit')); hide($('panelTransfer')); });
+$('btnTransfer').addEventListener('click', ()=>{ show($('panelTransfer')); hide($('panelDeposit')); hide($('panelWithdraw')); });
+
+$('closeDep').addEventListener('click', ()=> hide($('panelDeposit')));
+$('closeWd').addEventListener('click', ()=> hide($('panelWithdraw')));
+$('closeTr').addEventListener('click', ()=> hide($('panelTransfer')));
+
+// deposit
+$('doDeposit').addEventListener('click', ()=>{
+  const session = getSession(); if(!session){ alert('Inicia sesión.'); return; }
+  const amount = parseFloat($('depAmount').value);
+  const msg = $('depMsg'); msg.textContent='';
+  if(!amount || amount<=0){ msg.textContent='Cantidad inválida.'; msg.className='error'; return; }
+  const user = findUserByEmail(session);
+  user.balance = +(user.balance + amount).toFixed(2);
+  const tx = { id: randId('t'), type:'deposit', amount, date:new Date().toISOString(), meta:{} };
+  user.transactions.unshift(tx);
+  updateUser(user);
+  $('depAmount').value='';
+  msg.textContent = 'Depósito realizado.'; msg.className='success';
+  renderBalance(user); renderTransactions(user);
+});
+
+// withdraw
+$('doWithdraw').addEventListener('click', ()=>{
+  const session = getSession(); if(!session){ alert('Inicia sesión.'); return; }
+  const amount = parseFloat($('wdAmount').value);
+  const msg = $('wdMsg'); msg.textContent='';
+  if(!amount || amount<=0){ msg.textContent='Cantidad inválida.'; msg.className='error'; return; }
+  const user = findUserByEmail(session);
+  if(amount > user.balance){ msg.textContent='Fondos insuficientes.'; msg.className='error'; return; }
+  user.balance = +(user.balance - amount).toFixed(2);
+  const title = $('wdTitle').value.trim();
+const tx = { 
+  id: randId('t'), 
+  type:'withdraw', 
+  amount, 
+  date:new Date().toISOString(), 
+  meta:{ title }
+};
+$('wdTitle').value = '';
+  user.transactions.unshift(tx);
+  updateUser(user);
+  $('wdAmount').value='';
+  msg.textContent = 'Retirada realizada.'; msg.className='success';
+  renderBalance(user); renderTransactions(user);
+});
+
+// transfer
+$('doTransfer').addEventListener('click', ()=>{
+  const session = getSession(); if(!session){ alert('Inicia sesión.'); return; }
+  const toEmail = ($('trEmail').value||'').trim().toLowerCase();
+  const amount = parseFloat($('trAmount').value);
+  const msg = $('trMsg'); msg.textContent='';
+  if(!toEmail || !amount || amount<=0){ msg.textContent='Rellena destinatario y cantidad válida.'; msg.className='error'; return; }
+  const sender = findUserByEmail(session);
+  if(toEmail === sender.email){ msg.textContent='No puedes transferirte a ti mismo.'; msg.className='error'; return; }
+  const receiver = findUserByEmail(toEmail);
+  if(!receiver){ msg.textContent='Destinatario no encontrado (en este navegador).' ; msg.className='error'; return; }
+  if(amount > sender.balance){ msg.textContent='Fondos insuficientes.'; msg.className='error'; return; }
+  // do transfer
+  sender.balance = +(sender.balance - amount).toFixed(2);
+  receiver.balance = +(receiver.balance + amount).toFixed(2);
+  const date = new Date().toISOString();
+  const txOut = { id: randId('t'), type:'transfer_out', amount, date, meta:{ to:receiver.email } };
+  const txIn  = { id: randId('t'), type:'transfer_in', amount, date, meta:{ from:sender.email } };
+  sender.transactions.unshift(txOut);
+  receiver.transactions.unshift(txIn);
+  updateUser(sender); updateUser(receiver);
+  $('trEmail').value=''; $('trAmount').value='';
+  msg.textContent = 'Transferencia realizada.'; msg.className='success';
+  renderBalance(sender); renderTransactions(sender);
+});
+
+// ------------------ renderers ------------------
+function renderBalance(user){
+  $('balanceDisplay').textContent = formatMoney(user.balance);
+}
+
+function renderTransactions(user){
+  const container = $('txList');
+  container.innerHTML = '';
+  if(!user.transactions || user.transactions.length===0){
+    container.innerHTML = '<div class="muted">Sin movimientos.</div>'; return;
+  }
+  user.transactions.slice(0,50).forEach(tx=>{
+    const el = document.createElement('div'); el.className='tx';
+    const left = document.createElement('div');
+    const title = document.createElement('div'); title.style.fontWeight='600';
+    const sub = document.createElement('div'); sub.className='small muted';
+    const right = document.createElement('div');
+    const date = new Date(tx.date);
+    if(tx.type === 'deposit'){ title.textContent = 'Depósito'; sub.textContent = date.toLocaleString(); right.innerHTML = `<span class="positive">+ ${formatMoney(tx.amount)}</span>`; }
+else if(tx.type === 'withdraw'){
+  const titulo = tx.meta?.title?.trim() || 'Retirada';
+  title.textContent = titulo;     // ⬅️ solo el título
+  sub.textContent = date.toLocaleString();
+  right.innerHTML = `<span class="negative">- ${formatMoney(tx.amount)}</span>`;
+}
+
+    else if(tx.type === 'transfer_out'){ title.textContent = 'Transferencia enviada'; sub.textContent = `A: ${tx.meta.to} · ${date.toLocaleString()}`; right.innerHTML = `<span class="negative">- ${formatMoney(tx.amount)}</span>`; }
+    else if(tx.type === 'transfer_in'){ title.textContent = 'Transferencia recibida'; sub.textContent = `De: ${tx.meta.from} · ${date.toLocaleString()}`; right.innerHTML = `<span class="positive">+ ${formatMoney(tx.amount)}</span>`; }
+    else { title.textContent = tx.type; sub.textContent = date.toLocaleString(); right.textContent = formatMoney(tx.amount); }
+    left.appendChild(title); left.appendChild(sub);
+    el.appendChild(left); el.appendChild(right);
+    container.appendChild(el);
+  });
+}
+
+// initial demo seed (optional): create a sample account if no users exist
+(function seed(){
+  const users = loadUsers();
+  if(users.length === 0){
+    const demo = {
+      id: 'u_demo',
+      name: 'Mohamed Lojinoi',
+      email: 'moha@gmail.com',
+      passHash: simpleHash('demo123'),
+      balance: 150.00,
+      transactions: [
+        { id: randId('t'), type:'deposit', amount:150.00, date: new Date(Date.now()-2*24*3600*1000).toISOString(), meta:{} }
+      ]
+    };
+    users.push(demo);
+    saveUsers(users);
+  }
+})();
+
+// on load
+window.addEventListener('load', ()=>{ refreshAuthUI(); });
+
+</script>
+</body>
+</html>
